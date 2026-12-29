@@ -1,0 +1,47 @@
+
+name: Build Fight Arena PS1
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build build-essential wget unzip mame-tools
+
+      - name: Extract source
+        run: unzip -q FIGHT_ARENA_PS1_V0_1.zip -d project
+
+      - name: Download PSn00bSDK
+        run: |
+          wget -q https://github.com/Lameguy64/PSn00bSDK/releases/download/v0.24/PSn00bSDK-0.24-Linux.zip -O sdk.zip
+          mkdir -p "$HOME/psn00bsdk"
+          unzip -q sdk.zip -d "$HOME/psn00bsdk"
+
+      - name: Build
+        run: |
+          SDK_ROOT=$(find "$HOME/psn00bsdk" -type f -name sdk.cmake -printf '%h\n' | sed 's#/cmake$##')
+          SDK_BIN=$(dirname "$(find "$HOME/psn00bsdk" -type f -name mkpsxiso | head -n 1)")
+          test -n "$SDK_ROOT" && test -n "$SDK_BIN"
+          export PSN00BSDK_LIBS="$SDK_ROOT"
+          export PATH="$SDK_BIN:$PATH"
+          cd project
+          cmake -S . -B build -G Ninja
+          cmake --build build --target fight_disc
+          mkdir -p output
+          cp build/FIGHTARENA.bin output/
+          cp build/FIGHTARENA.cue output/
+          chdman createcd -i output/FIGHTARENA.cue -o output/FIGHTARENA.chd
+
+      - name: Upload game
+        uses: actions/upload-artifact@v4
+        with:
+          name: FIGHT_ARENA_PS1_V0_1_CHD_BIN_CUE
+          path: project/output/*
+          if-no-files-found: error
